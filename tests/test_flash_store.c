@@ -291,6 +291,52 @@ static void test_warn_repair_failed(void) {
     assert(status == FLASH_STORE_WARN_REPAIR_FAILED);     /* but repair failed */
 }
 
+/* Compile-time check: the macros are constant expressions usable in
+ * _Static_assert (this is why they are macros, not functions). */
+#define T_FLASH_BASE    0x08000000u
+#define T_SECTOR_SIZE   0x800u          /* 2KB */
+#define T_A_SECTOR      8
+#define T_SECTORS       4
+_Static_assert(FLASH_STORE_SECTOR_ADDR(T_FLASH_BASE, T_SECTOR_SIZE, T_A_SECTOR)
+                   == 0x08004000u,
+               "SECTOR_ADDR: base + index*size");
+_Static_assert(FLASH_STORE_SECTOR_ADDR(T_FLASH_BASE, T_SECTOR_SIZE,
+                                       T_A_SECTOR + T_SECTORS)
+                   == 0x08006000u,
+               "SECTOR_ADDR: next page");
+_Static_assert(FLASH_STORE_PAGE_SIZE(T_SECTORS, T_SECTOR_SIZE) == 0x2000u,
+               "PAGE_SIZE: count*size");
+_Static_assert(FLASH_STORE_PAGE_B(FLASH_STORE_SECTOR_ADDR(T_FLASH_BASE, T_SECTOR_SIZE,
+                                                          T_A_SECTOR),
+                                  FLASH_STORE_PAGE_SIZE(T_SECTORS, T_SECTOR_SIZE))
+                   == FLASH_STORE_SECTOR_ADDR(T_FLASH_BASE, T_SECTOR_SIZE,
+                                              T_A_SECTOR + T_SECTORS),
+               "PAGE_B: A + page_size");
+
+static void test_address_macros(void) {
+    uint32_t a = FLASH_STORE_SECTOR_ADDR(T_FLASH_BASE, T_SECTOR_SIZE, T_A_SECTOR);
+    uint32_t b = FLASH_STORE_SECTOR_ADDR(T_FLASH_BASE, T_SECTOR_SIZE, T_A_SECTOR + T_SECTORS);
+    size_t   page = FLASH_STORE_PAGE_SIZE(T_SECTORS, T_SECTOR_SIZE);
+
+    assert(a == 0x08004000u);
+    assert(b == 0x08006000u);
+    assert(page == 0x2000u);
+    assert(FLASH_STORE_PAGE_B(a, page) == b);
+
+    /* the computed layout must pass ConfigCheck */
+    FakeFlash f;
+    memset(&f, 0, sizeof(f));
+    FlashStore_IO io;
+    make_io(&io, &f);
+    FlashStore_Config cfg = {
+        .io             = &io,
+        .page_a_address = a,
+        .page_b_address = b,
+        .page_size      = page,
+    };
+    assert(FlashStore_ConfigCheck(&cfg) == FLASH_STORE_OK);
+}
+
 int main(void) {
     test_round_trip();
     test_corrupt_primary_falls_back_to_secondary();
@@ -302,6 +348,7 @@ int main(void) {
     test_save_load_rejects_bad_args();
     test_config_check_rejects_bad_args();
     test_warn_repair_failed();
+    test_address_macros();
     puts("flash_store tests passed");
     return 0;
 }

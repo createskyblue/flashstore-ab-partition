@@ -98,13 +98,22 @@ single blob can be larger than one sector without changing the library at all. Y
 `erase`/`program` callbacks just handle the whole region:
 
 ```c
+#define FLASH_BASE   0x08000000u
+#define SECTOR_SIZE  0x800u   /* 2KB erase sector */
+#define A_SECTOR     8        /* A = sectors 8..11 */
+#define SECTORS      4        /* logical page = 4 sectors */
+
 FlashStore_Config cfg = {
     .io              = &io,
-    .page_a_address  = 0x08000000,   /* 4 x 1KB sectors = 4KB logical page */
-    .page_b_address  = 0x08001000,   /* must not share any sector with A */
-    .page_size       = 4096,
+    .page_a_address  = FLASH_STORE_SECTOR_ADDR(FLASH_BASE, SECTOR_SIZE, A_SECTOR),
+    .page_b_address  = FLASH_STORE_SECTOR_ADDR(FLASH_BASE, SECTOR_SIZE, A_SECTOR + SECTORS),
+    .page_size       = FLASH_STORE_PAGE_SIZE(SECTORS, SECTOR_SIZE),
 };
 ```
+
+The helpers `FLASH_STORE_SECTOR_ADDR` / `FLASH_STORE_PAGE_SIZE` / `FLASH_STORE_PAGE_B`
+(see `flash_store.h`) are constant expressions, so they work in static initializers and
+`_Static_assert`.
 
 Three rules:
 

@@ -96,13 +96,21 @@ Save:  A 先 → B 后     Load: 读两页 → CRC 验 → 返回好的 → 顺�
 `page_size` 是**逻辑**大小——一个逻辑页可以跨多个物理擦除扇区，单个 blob 就能超过一个扇区，库代码零改动。你的 `erase`/`program` 回调只要处理整个区域即可：
 
 ```c
+#define FLASH_BASE   0x08000000u
+#define SECTOR_SIZE  0x800u   /* 2KB 擦除扇区 */
+#define A_SECTOR     8        /* A = 扇区 8..11 */
+#define SECTORS      4        /* 逻辑页 = 4 个扇区 */
+
 FlashStore_Config cfg = {
     .io              = &io,
-    .page_a_address  = 0x08000000,   /* 4 x 1KB 扇区 = 4KB 逻辑页 */
-    .page_b_address  = 0x08001000,   /* 不能与 A 共享任何物理扇区 */
-    .page_size       = 4096,
+    .page_a_address  = FLASH_STORE_SECTOR_ADDR(FLASH_BASE, SECTOR_SIZE, A_SECTOR),
+    .page_b_address  = FLASH_STORE_SECTOR_ADDR(FLASH_BASE, SECTOR_SIZE, A_SECTOR + SECTORS),
+    .page_size       = FLASH_STORE_PAGE_SIZE(SECTORS, SECTOR_SIZE),
 };
 ```
+
+辅助宏 `FLASH_STORE_SECTOR_ADDR` / `FLASH_STORE_PAGE_SIZE` / `FLASH_STORE_PAGE_B`
+（见 `flash_store.h`）都是常量表达式，可用于静态初始化器和 `_Static_assert`。
 
 三条规则：
 
