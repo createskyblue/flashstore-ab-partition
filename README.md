@@ -91,6 +91,32 @@ Save:  A first → B second     Load: read both → CRC check → return good �
 | 4 | length (4B) | Payload size |
 | 8 | crc32 (4B) | Payload CRC32 |
 
+## Bigger logical pages (span several erase sectors)
+
+`page_size` is a **logical** size — a page may span several physical erase sectors, so a
+single blob can be larger than one sector without changing the library at all. Your
+`erase`/`program` callbacks just handle the whole region:
+
+```c
+FlashStore_Config cfg = {
+    .io              = &io,
+    .page_a_address  = 0x08000000,   /* 4 x 1KB sectors = 4KB logical page */
+    .page_b_address  = 0x08001000,   /* must not share any sector with A */
+    .page_size       = 4096,
+};
+```
+
+Three rules:
+
+1. **A and B must not share a physical erase sector.** Erasing A wipes every sector it
+   covers; if B overlaps any of them, the redundancy is destroyed. `ConfigCheck` verifies
+   the logical pages don't overlap, but it cannot know the physical sector map — that
+   part is on you.
+2. **Erase the whole region.** Your `erase` callback receives `page_size` bytes; if that
+   spans N physical sectors, erase all N (or use a multi-sector erase).
+3. **Wear scales with page size.** Every commit erases and rewrites both pages in full, so
+   a 4KB page wears ~4x faster than a 1KB page — keep commits infrequent.
+
 ## Status codes
 
 | Return | Meaning |
